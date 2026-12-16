@@ -247,7 +247,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t18";
+var APPV = "t19";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -840,13 +840,30 @@ function askMail(code){
 /* ---------- commande fournisseur (semaine / urgente) ---------- */
 var CMDT = "semaine", CMDT_PEND = {}, CMD_SENT = false;
 var MAIL_FOUR = "sebastien.blanc@sestrierevernici.com", MAIL_CC = "enseigne@publimax82.fr";
-function cmdLines(type){ return (DB.commandes || []).filter(function(l){ return l.statut === "en cours" && l.type === type; }); }
+/* fournisseurs : Sestriere (pots) et Bonnafous (quantites) ; mail de chacun dans Reglages */
+var FOURS = {Sestriere:{bonjour:"Bonjour Sébastien,", pot:true}, Bonnafous:{bonjour:"Bonjour,", client:"411219000", pot:false}};
+var CFOUR = "Sestriere";
+try { CFOUR = localStorage.getItem("pmx_teintes_four") || "Sestriere"; } catch (e) {}
+function fourOf(x){ return (x && x.four) || "Sestriere"; }
+function fourList(){ var l = Object.keys(FOURS); (DB.articles || []).forEach(function(a){ if (l.indexOf(fourOf(a)) < 0) l.push(fourOf(a)); }); return l; }
+function fourMail(f){ var m = CFG.mails || {}; if (f === "Sestriere") return {to:CFG.mailCmd != null ? CFG.mailCmd : MAIL_FOUR, cc:CFG.cc != null ? CFG.cc : MAIL_CC}; var o = m[f] || {}; return {to:o.to || "", cc:o.cc != null ? o.cc : MAIL_CC}; }
+function isPot(f){ return !FOURS[f] || FOURS[f].pot; }
+function qteTxt(n, f){ return isPot(f) ? n + " pot" + (n > 1 ? "s" : "") : n + " ×"; }
+function refTxt(r){ return /^SANS-REF/.test(r || "") ? "sans réf." : r; }
+function cmdLines(type, f){ f = f || CFOUR; return (DB.commandes || []).filter(function(l){ return l.statut === "en cours" && l.type === type && fourOf(l) === f; }); }
 function cmdPots(type, ref){ var l = cmdLines(type).filter(function(x){ return x.ref === ref; })[0]; return l ? l.pots : 0; }
 function art(ref){ return (DB.articles || []).filter(function(a){ return a.ref === ref; })[0] || null; }
-function updBadge(){ if (!DB) return; var n = cmdLines("semaine").length + cmdLines("urgente").length, b = $("#navn"); b.textContent = n; b.hidden = !n; }
+function updBadge(){ if (!DB) return; var n = (DB.commandes || []).filter(function(l){ return l.statut === "en cours"; }).length, b = $("#navn"); b.textContent = n; b.hidden = !n; }
 function condTxt(a){ return a ? (a.cond ? a.cond.replace(".", ",") + " " + (a.unite || "") : "").trim() : ""; }
 function renderCmd(){
-  var h = '<h2>Commande Sestriere</h2>';
+  var fl = fourList(); if (fl.indexOf(CFOUR) < 0) CFOUR = "Sestriere";
+  var h = '<div class="seg four">' + fl.map(function(f){ var n = (DB.commandes || []).filter(function(l){ return l.statut === "en cours" && fourOf(l) === f; }).length; return '<button data-four="' + esc(f) + '" aria-pressed="' + (CFOUR === f) + '">' + esc(f) + (n ? " (" + n + ")" : "") + '</button>'; }).join("") + '</div>';
+  h += '<h2>Commande ' + esc(CFOUR) + '</h2>';
+  if (CFOUR !== "Sestriere" && DB.commande && !(DB.articles || []).some(function(a){ return fourOf(a) === CFOUR; })){
+    $("#main").innerHTML = h + '<div class="notice">Aucun article ' + esc(CFOUR) + ' dans le Sheets. Dans Apps Script : colle la v5 du script, lance <b>majBonnafous</b>, puis déploie une nouvelle version.</div><div class="btns" style="margin-top:16px"><button class="btn" data-artnew="1">+ Nouvelle référence</button></div>';
+    return;
+  }
+  if (DB.commande && !fourMail(CFOUR).to) h += '<div class="notice">Pas encore d\'adresse mail pour ' + esc(CFOUR) + ' : renseigne-la dans Réglages (sinon tu la choisiras dans le mail).</div>';
   if (!DB.commande){
     $("#main").innerHTML = h + '<div class="notice">La commande n\'est pas encore installée dans le Sheets. Dans Apps Script : colle la v2 du script, lance <b>installerCommande</b>, puis déploie une nouvelle version.</div>';
     return;
@@ -860,42 +877,42 @@ function renderCmd(){
   if (lines.length){
     h += '<div class="set"><h3>À commander (' + lines.length + ' article' + (lines.length > 1 ? "s" : "") + ')</h3>' + lines.map(function(l){
       var a = art(l.ref);
-      return '<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><b style="flex:0 0 44px;text-align:right">' + l.pots + '</b><span style="flex:1">pot' + (l.pots > 1 ? "s" : "") + ' ' + esc(a ? (a.code ? a.code + " " : "") + a.des : l.des) + ' <small style="color:var(--muted)">' + esc(condTxt(a)) + '</small><br><small style="color:var(--muted)">' + esc(l.auteur) + ' · ' + esc(fmtD(l.date) + (l.date || "").slice(10)) + '</small></span></div>';
+      return '<div style="display:flex;gap:10px;padding:4px 0;border-top:1px solid var(--line)"><b style="flex:0 0 44px;text-align:right">' + l.pots + '</b><span style="flex:1">' + (isPot(CFOUR) ? "pot" + (l.pots > 1 ? "s" : "") + " " : "") + esc(a ? (a.code ? a.code + " " : "") + a.des : l.des) + ' <small style="color:var(--muted)">' + esc(condTxt(a)) + '</small><br><small style="color:var(--muted)">' + esc(l.auteur) + ' · ' + esc(fmtD(l.date) + (l.date || "").slice(10)) + '</small></span></div>';
     }).join("") + '<div class="btns"><button class="btn ' + (CMDT === "urgente" ? "danger" : "main") + '" data-cmdmail="1">Envoyer la commande par mail</button></div></div>';
   } else h += '<p class="empty" style="padding:8px">Rien à commander' + (CMDT === "urgente" ? " en urgence" : " cette semaine") + '.</p>';
   var cats = [], by = {};
-  (DB.articles || []).slice().sort(function(a, b){ return a.ordre - b.ordre; }).forEach(function(a){ var c = a.cat || "Autres"; if (!by[c]){ by[c] = []; cats.push(c); } by[c].push(a); });
+  (DB.articles || []).filter(function(a){ return fourOf(a) === CFOUR; }).slice().sort(function(a, b){ return a.ordre - b.ordre; }).forEach(function(a){ var c = a.cat || "Autres"; if (!by[c]){ by[c] = []; cats.push(c); } by[c].push(a); });
   cats.forEach(function(c){
     h += '<div class="grp">' + esc(c) + '</div>' + by[c].map(function(a){
       var q = cmdPots(CMDT, a.ref), co = a.code ? colorant(a.code) : null;
       return '<div class="card' + (q ? " on" : "") + (q && CMDT === "urgente" ? " urg" : "") + '">' + (co && hexOk(co.hex) ? '<span class="dot" style="width:22px;height:22px;background:' + co.hex + '"></span>' : "") +
-        '<div class="info" data-art="' + esc(a.ref) + '"><div class="t">' + esc(a.code ? a.code + " " + a.des : a.des) + '</div><div class="s">pot ' + esc(condTxt(a)) + ' · ' + esc(a.ref) + '</div></div>' +
-        '<div class="qty"><button type="button" data-q="-1" data-ref="' + esc(a.ref) + '" aria-label="Moins">−</button><input data-qi="' + esc(a.ref) + '" inputmode="numeric" value="' + (q || "") + '" placeholder="0" aria-label="Pots"><button type="button" data-q="1" data-ref="' + esc(a.ref) + '" aria-label="Plus">+</button></div></div>';
+        '<div class="info" data-art="' + esc(a.ref) + '"><div class="t">' + esc(a.code ? a.code + " " + a.des : a.des) + '</div><div class="s">' + (isPot(CFOUR) ? "pot " : "") + esc(condTxt(a) ? condTxt(a) + " · " : "") + esc(refTxt(a.ref)) + '</div></div>' +
+        '<div class="qty"><button type="button" data-q="-1" data-ref="' + esc(a.ref) + '" aria-label="Moins">−</button><input data-qi="' + esc(a.ref) + '" inputmode="numeric" value="' + (q || "") + '" placeholder="0" aria-label="Quantité"><button type="button" data-q="1" data-ref="' + esc(a.ref) + '" aria-label="Plus">+</button></div></div>';
     }).join("");
   });
   h += '<div class="btns" style="margin-top:16px"><button class="btn" data-artnew="1">+ Nouvelle référence</button></div>';
   var sent = {}, nums = [];
-  (DB.commandes || []).filter(function(l){ return l.statut === "envoyee"; }).forEach(function(l){ if (!sent[l.num]){ sent[l.num] = []; nums.push(l.num); } sent[l.num].push(l); });
+  (DB.commandes || []).filter(function(l){ return l.statut === "envoyee" && fourOf(l) === CFOUR; }).forEach(function(l){ if (!sent[l.num]){ sent[l.num] = []; nums.push(l.num); } sent[l.num].push(l); });
   if (nums.length){
     h += '<h2 style="margin-top:18px">Dernières commandes</h2>' + nums.reverse().slice(0, 12).map(function(n){
       var ls = sent[n];
       return '<details class="more"><summary>' + esc(fmtD(ls[0].envoi) + (ls[0].envoi || "").slice(10)) + (ls[0].type === "urgente" ? " · URGENTE" : "") + ' · ' + ls.length + ' article' + (ls.length > 1 ? "s" : "") + '</summary>' +
-        ls.map(function(l){ return '<div class="kv"><b>' + l.pots + ' pot' + (l.pots > 1 ? "s" : "") + '</b><span>' + esc(l.des) + '</span></div>'; }).join("") + '</details>';
+        ls.map(function(l){ return '<div class="kv"><b>' + qteTxt(l.pots, CFOUR) + '</b><span>' + esc(l.des) + '</span></div>'; }).join("") + '</details>';
     }).join("");
   }
   $("#main").innerHTML = h;
 }
 function setPots(ref, pots){
   pots = Math.max(0, Math.round(pots || 0));
-  var a = art(ref), ls = DB.commandes, l = ls.filter(function(x){ return x.statut === "en cours" && x.type === CMDT && x.ref === ref; })[0];
+  var a = art(ref), ls = DB.commandes, four = CFOUR, l = ls.filter(function(x){ return x.statut === "en cours" && x.type === CMDT && x.ref === ref && fourOf(x) === four; })[0];
   if (l){ if (pots) l.pots = pots; else ls.splice(ls.indexOf(l), 1); }
-  else if (pots) ls.push({id:"tmp", type:CMDT, ref:ref, des:a ? a.des : ref, pots:pots, auteur:CFG.nom || "?", date:new Date().toISOString().slice(0, 16).replace("T", " "), statut:"en cours"});
+  else if (pots) ls.push({id:"tmp", type:CMDT, ref:ref, des:a ? a.des : ref, pots:pots, auteur:CFG.nom || "?", date:new Date().toISOString().slice(0, 16).replace("T", " "), statut:"en cours", four:four});
   updBadge();
-  var key = CMDT + "|" + ref, type = CMDT;
+  var key = four + "|" + CMDT + "|" + ref, type = CMDT;
   clearTimeout(CMDT_PEND[key]);
   CMDT_PEND[key] = setTimeout(function(){
     delete CMDT_PEND[key];
-    apiPost({a:"cmdQte", type:type, ref:ref, des:a ? (a.code ? a.code + " " : "") + a.des : ref, pots:pots}).then(function(){
+    apiPost({a:"cmdQte", type:type, ref:ref, des:a ? (a.code ? a.code + " " : "") + a.des : ref, pots:pots, four:four}).then(function(){
       if (view === "cmd" && !Object.keys(CMDT_PEND).length && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.qi)) renderCmd();
     }, function(e){ toast(e.message); refresh(true); });
   }, 700);
@@ -903,17 +920,19 @@ function setPots(ref, pots){
 function cmdMail(){
   var lines = cmdLines(CMDT); if (!lines.length) return;
   var urg = CMDT === "urgente";
-  var s = (urg ? "URGENT - " : "") + "Commande peinture Publimax du " + new Date().toLocaleDateString("fr-FR");
-  var b = "Bonjour Sébastien,\n\nMerci de nous " + (urg ? "livrer EN URGENCE" : "livrer") + " :\n\n" + lines.map(function(l){
+  var F = FOURS[CFOUR] || {bonjour:"Bonjour,"}, fm = fourMail(CFOUR);
+  var s = (urg ? "URGENT - " : "") + "Commande " + (isPot(CFOUR) ? "peinture " : "") + "Publimax du " + new Date().toLocaleDateString("fr-FR") + (F.client ? " - client " + F.client : "");
+  var b = F.bonjour + "\n\nMerci de nous " + (urg ? "livrer EN URGENCE" : "livrer") + " :\n\n" + lines.map(function(l){
     var a = art(l.ref);
-    return "- " + l.pots + " pot" + (l.pots > 1 ? "s" : "") + " " + (a && a.code ? a.code + " " : "") + (a ? a.des : l.des) + (a && condTxt(a) ? " (" + condTxt(a) + ")" : "") + " - réf. " + l.ref;
-  }).join("\n") + "\n\nCordialement,\n" + (CFG.nom || "") + "\nPublimax";
-  var to = CFG.mailCmd != null ? CFG.mailCmd : MAIL_FOUR, cc = CFG.cc != null ? CFG.cc : MAIL_CC;
+    return "- " + qteTxt(l.pots, CFOUR) + " " + (a && a.code ? a.code + " " : "") + (a ? a.des : l.des) + (a && condTxt(a) ? " (" + condTxt(a) + ")" : "") + (/^SANS-REF/.test(l.ref) ? "" : " - réf. " + l.ref);
+  }).join("\n") + (F.client ? "\n\nN° client Publimax : " + F.client : "") + "\n\nCordialement,\n" + (CFG.nom || "") + "\nPublimax";
+  var to = fm.to, cc = fm.cc;
   CMD_SENT = true; renderCmd();
   location.href = "mailto:" + to + "?" + (cc ? "cc=" + encodeURIComponent(cc) + "&" : "") + "subject=" + encodeURIComponent(s) + "&body=" + encodeURIComponent(b);
 }
 function openArt(ref){
-  var a = ref ? art(ref) : {ref:"", code:"", des:"", cond:"", unite:"KG", cat:"Colorants", ordre:""};
+  var a = ref ? art(ref) : {ref:"", code:"", des:"", cond:"", unite:isPot(CFOUR) ? "KG" : "UN", cat:isPot(CFOUR) ? "Colorants" : "", ordre:"", four:CFOUR};
+  var fl = fourList();
   var cats = []; (DB.articles || []).forEach(function(x){ if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); });
   $("#panel").innerHTML = '<h2>' + (ref ? "Référence " + esc(ref) : "Nouvelle référence") + '</h2>' +
     '<div class="field"><label for="aref">Référence article fournisseur</label><input id="aref" value="' + esc(a.ref) + '"' + (ref ? " readonly" : "") + ' placeholder="7SES16300197"></div>' +
@@ -921,13 +940,23 @@ function openArt(ref){
     '<div class="field"><label for="ades">Désignation</label><input id="ades" value="' + esc(a.des) + '"></div></div>' +
     '<div class="g2"><div class="field"><label for="acond">Conditionnement du pot</label><input id="acond" inputmode="decimal" value="' + esc(a.cond) + '" placeholder="5"></div>' +
     '<div class="field"><label for="aun">Unité</label><select id="aun">' + ["KG", "L", "UN"].map(function(u){ return '<option' + (a.unite === u ? " selected" : "") + '>' + u + '</option>'; }).join("") + '</select></div></div>' +
+    '<div class="field"><label for="afour">Fournisseur</label><select id="afour">' + fl.map(function(f){ return '<option' + (fourOf(a) === f ? " selected" : "") + '>' + esc(f) + '</option>'; }).join("") + '</select></div>' +
     '<div class="field"><label for="acat">Catégorie</label><input id="acat" list="catl" value="' + esc(a.cat) + '"><datalist id="catl">' + cats.map(function(c){ return '<option value="' + esc(c) + '">'; }).join("") + '</datalist></div>' +
-    '<div class="err" id="aerr"></div><div class="btns"><button class="btn main" type="button" id="asave">Enregistrer</button><button class="btn" type="button" data-close="1">Fermer</button></div>';
+    '<div class="err" id="aerr"></div><div class="btns"><button class="btn main" type="button" id="asave">Enregistrer</button><button class="btn" type="button" data-close="1">Fermer</button>' + (ref ? '<button class="btn danger" type="button" id="adel">Supprimer</button>' : "") + '</div>';
   $("#sheet").hidden = false;
+  if (ref) $("#adel").addEventListener("click", function(){
+    if (!confirm("Supprimer " + (a.des || ref) + " de la liste " + fourOf(a) + " ?")) return;
+    apiPost({a:"articleSuppr", ref:ref}).then(function(){
+      DB.articles = DB.articles.filter(function(x){ return x.ref !== ref; });
+      DB.commandes = DB.commandes.filter(function(x){ return !(x.statut === "en cours" && x.ref === ref); });
+      $("#sheet").hidden = true; toast("Référence supprimée"); updBadge(); renderCmd();
+    }, function(e){ $("#aerr").textContent = e.message; });
+  });
   $("#asave").addEventListener("click", function(){
-    var o = {ref:$("#aref").value.trim().toUpperCase(), code:$("#acode").value.trim(), des:$("#ades").value.trim(), cond:$("#acond").value.trim(), unite:$("#aun").value, cat:$("#acat").value.trim(), ordre:a.ordre || ""};
+    var o = {ref:$("#aref").value.trim().toUpperCase(), code:$("#acode").value.trim(), des:$("#ades").value.trim(), cond:$("#acond").value.trim(), unite:$("#aun").value, cat:$("#acat").value.trim(), ordre:a.ordre || "", four:$("#afour").value};
     if (!o.des) return $("#aerr").textContent = "Il manque la désignation.";
     if (!ref && o.ref && art(o.ref)) return $("#aerr").textContent = "Cette référence existe déjà.";
+    if (!o.ref) o.ref = "SANS-REF-" + Date.now().toString(36).toUpperCase();
     apiPost({a:"article", article:o}).then(function(){ $("#sheet").hidden = true; toast("Référence enregistrée"); renderCmd(); }, function(e){ $("#aerr").textContent = e.message; });
   });
 }
@@ -956,6 +985,8 @@ function renderSet(){
     '<div class="field"><label>Thème</label><div class="chips" style="padding:0">' + [["", "Auto"], ["light", "Clair"], ["dark", "Sombre"]].map(function(x){ return '<button class="chip" data-theme="' + x[0] + '" aria-pressed="' + ((CFG.theme || "") === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div></div>' +
     '<div class="field"><label for="smc">Commande : mail du fournisseur</label><input id="smc" type="email" value="' + esc(CFG.mailCmd != null ? CFG.mailCmd : MAIL_FOUR) + '"></div>' +
     '<div class="field"><label for="scc">Commande : copie (CC)</label><input id="scc" type="email" value="' + esc(CFG.cc != null ? CFG.cc : MAIL_CC) + '"></div>' +
+    '<div class="field"><label for="sbm">Commande Bonnafous : mail</label><input id="sbm" type="email" value="' + esc(fourMail("Bonnafous").to) + '" placeholder="adresse de commande Bonnafous"></div>' +
+    '<div class="field"><label for="sbc">Commande Bonnafous : copie (CC)</label><input id="sbc" type="email" value="' + esc(fourMail("Bonnafous").cc) + '"></div>' +
     '<button class="btn main" id="ssave" style="width:100%">Enregistrer</button></div>';
   h += '<div class="set"><h3>Partager le site</h3><p>Lien et QR code pour installer Teintes sur un autre téléphone.</p><button class="btn main" id="sqr" style="width:100%">Afficher le lien et le QR code</button></div>';
   h += '<div class="set"><h3>Installer sur ce téléphone</h3>' + diagInstall() + '<button class="btn main" id="sinst" style="width:100%"' + (deferredInstall ? "" : " disabled") + '>Installer Teintes Publimax</button></div>';
@@ -1110,14 +1141,15 @@ $("#main").addEventListener("click", function(e){
   if (t.closest("[data-radd]")){ readRows(); FORM.rows.push({c:"", g:""}); $("#frows").innerHTML = rowsHtml(); document.querySelector('[data-rc="' + (FORM.rows.length - 1) + '"]').focus(); return; }
   if ((b = t.closest("[data-rx]"))){ readRows(); FORM.rows.splice(+b.dataset.rx, 1); if (!FORM.rows.length) FORM.rows.push({c:"", g:""}); $("#frows").innerHTML = rowsHtml(); return; }
   if ((b = t.closest("[data-theme]"))){ CFG.theme = b.dataset.theme; lsave(CFGK, CFG); applyTheme(); renderSet(); return; }
-  if (t.id === "ssave"){ CFG.nom = $("#snom").value.trim() || CFG.nom; CFG.mail = $("#smail").value.trim(); CFG.mailCmd = $("#smc").value.trim(); CFG.cc = $("#scc").value.trim(); lsave(CFGK, CFG); toast("Réglages enregistrés"); return; }
+  if (t.id === "ssave"){ CFG.nom = $("#snom").value.trim() || CFG.nom; CFG.mail = $("#smail").value.trim(); CFG.mailCmd = $("#smc").value.trim(); CFG.cc = $("#scc").value.trim(); CFG.mails = CFG.mails || {}; CFG.mails.Bonnafous = {to:$("#sbm").value.trim(), cc:$("#sbc").value.trim()}; lsave(CFGK, CFG); toast("Réglages enregistrés"); return; }
   if (t.id === "sqr"){ openQr(); return; }
   if (t.id === "sinst"){ if (deferredInstall){ deferredInstall.prompt(); deferredInstall.userChoice.then(function(){ deferredInstall = null; $("#instbar").hidden = true; if (view === "set") renderSet(); }, function(){}); } return; }
+  if ((b = t.closest("[data-four]"))){ CFOUR = b.dataset.four; try { localStorage.setItem("pmx_teintes_four", CFOUR); } catch (e) {} CMD_SENT = false; renderCmd(); return; }
   if ((b = t.closest("[data-cmdt]"))){ CMDT = b.dataset.cmdt; CMD_SENT = false; renderCmd(); return; }
   if ((b = t.closest("[data-q]"))){ var r0 = b.dataset.ref; setPots(r0, cmdPots(CMDT, r0) + (+b.dataset.q)); var inp = document.querySelector('[data-qi="' + CSS.escape(r0) + '"]'); if (inp){ var qv = cmdPots(CMDT, r0); inp.value = qv || ""; inp.closest(".card").classList.toggle("on", !!qv); } return; }
   if (t.closest("[data-cmdmail]")){ cmdMail(); return; }
   if (t.closest("[data-cmdno]")){ CMD_SENT = false; renderCmd(); return; }
-  if (t.closest("[data-cmdok]")){ apiPost({a:"cmdEnvoyee", type:CMDT}).then(function(){ CMD_SENT = false; toast("Commande archivée"); renderCmd(); updBadge(); }, function(er){ toast(er.message); }); return; }
+  if (t.closest("[data-cmdok]")){ apiPost({a:"cmdEnvoyee", type:CMDT, four:CFOUR}).then(function(){ CMD_SENT = false; toast("Commande archivée"); renderCmd(); updBadge(); }, function(er){ toast(er.message); }); return; }
   if (t.closest("[data-artnew]")){ openArt(""); return; }
   if ((b = t.closest("[data-art]"))){ openArt(b.dataset.art); return; }
   if (t.id === "sref"){ refresh(false); return; }
