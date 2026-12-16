@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t16";
+var APPV = "t17";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -264,8 +264,8 @@ function url(){ return API_URL.indexOf("http") === 0 ? API_URL : (CFG.url || "")
 function toast(m){ var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(function(){ t.hidden = true; }, 3200); }
 function num(s){ var n = parseFloat(String(s == null ? "" : s).replace(",", ".").replace(/\s/g, "")); return isFinite(n) ? n : NaN; }
 function fmtG(n){ return (Math.round(n * 100) / 100).toLocaleString("fr-FR", {minimumFractionDigits:0, maximumFractionDigits:2}); }
-/* total d'une formule : 999,9 ou 1000,01 = 1000 (tolerance 0,5 g, arrondi de la fiche fournisseur) */
-function nomTot(t){ var r = Math.round(t / 10) * 10; return Math.abs(r - t) <= 0.5 ? r : Math.round(t * 100) / 100; }
+/* total d'une formule : 999,9 ou 1000,01 = 1000 (tolerance 0,1 g, arrondi de la fiche fournisseur) */
+function nomTot(t){ var r = Math.round(t / 10) * 10; return Math.abs(r - t) <= 0.1 + 1e-6 ? r : Math.round(t * 100) / 100; }
 function fmtD(d){ if (!d) return ""; var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); return m ? m[3] + "/" + m[2] + "/" + m[1] : d; }
 /* code teinte normalise : majuscules, sans espaces, sans prefixe P / PANTONE */
 function norm(c){ return String(c || "").toUpperCase().replace(/^PANTONE\s*/, "").replace(/^P\s*(?=\d)/, "").replace(/\s+/g, ""); }
