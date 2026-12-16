@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t15";
+var APPV = "t16";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -264,6 +264,8 @@ function url(){ return API_URL.indexOf("http") === 0 ? API_URL : (CFG.url || "")
 function toast(m){ var t = $("#toast"); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(function(){ t.hidden = true; }, 3200); }
 function num(s){ var n = parseFloat(String(s == null ? "" : s).replace(",", ".").replace(/\s/g, "")); return isFinite(n) ? n : NaN; }
 function fmtG(n){ return (Math.round(n * 100) / 100).toLocaleString("fr-FR", {minimumFractionDigits:0, maximumFractionDigits:2}); }
+/* total d'une formule : 999,9 ou 1000,01 = 1000 (tolerance 0,5 g, arrondi de la fiche fournisseur) */
+function nomTot(t){ var r = Math.round(t / 10) * 10; return Math.abs(r - t) <= 0.5 ? r : Math.round(t * 100) / 100; }
 function fmtD(d){ if (!d) return ""; var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); return m ? m[3] + "/" + m[2] + "/" + m[1] : d; }
 /* code teinte normalise : majuscules, sans espaces, sans prefixe P / PANTONE */
 function norm(c){ return String(c || "").toUpperCase().replace(/^PANTONE\s*/, "").replace(/^P\s*(?=\d)/, "").replace(/\s+/g, ""); }
@@ -384,15 +386,15 @@ function renderNuan(){
   var r = nuRows()[CURN];
   if (!r){ view = "list"; return render(); }
   var cs = nuComps(r), tot = cs.reduce(function(s, c){ return s + c.g; }, 0), t = nuDeja(r);
-  if (PREP == null || !(PREP > 0)) PREP = Math.round(tot * 100) / 100;
+  if (PREP == null || !(PREP > 0)) PREP = nomTot(tot);
   var deja = t && varsOf(t.code).some(function(v){ return v.numero === r[4]; });
   var h = '<button class="back" data-back="1">‹ Teintes</button>';
   h += '<div class="fhead">' + pot(r[6], r[1]) + '<div><div class="code">' + esc(r[1]) + '</div><div class="sub">' + esc([r[2], "nuancier " + r[0], r[7]].filter(Boolean).join(" · ")) + '</div>' +
     '<div><span class="badge">machine · ' + esc(r[3]) + '</span>' + (t ? '<span class="badge cli">dans tes teintes</span>' : "") + '</div></div></div>';
   if (r[9]) h += '<div class="notice">Impossible avec tes colorants : il manque ' + esc(r[9].split(" ").map(function(c){ var co = colorant(c); return c + (co && co.nom ? " (" + co.nom.replace(/\s*\(pas en machine\)/i, "") + ")" : ""); }).join(", ")) + '. Demande une formule adaptée à Sestriere ou achète le colorant.</div>';
   h += '<div class="prep"><label for="prep">Préparer</label><input id="prep" inputmode="decimal" value="' + fmtG(PREP) + '"><span>g</span>' +
-    (Math.abs(PREP - tot) > 0.5 ? '<button class="btn sm" data-nuprep0="1" style="margin-left:auto">Formule ' + fmtG(tot) + ' g</button>' : "") + '</div>';
-  h += '<div class="comp" id="comp">' + compRows(cs, tot > 0 ? PREP / tot : 1) + '</div>';
+    (Math.abs(PREP - nomTot(tot)) > 0.01 ? '<button class="btn sm" data-nuprep0="1" style="margin-left:auto">Formule ' + fmtG(nomTot(tot)) + ' g</button>' : "") + '</div>';
+  h += '<div class="comp" id="comp">' + compRows(cs, tot > 0 ? PREP / nomTot(tot) : 1) + '</div>';
   h += '<details class="more" open><summary>Infos fournisseur</summary>' + kv("N° de formule", r[4]) + kv("Nuancier", "machine Sestriere · " + r[0]) + kv("DE", r[5]) + kv("Base", r[3]) + '</details>';
   h += '<div class="btns">' + (deja ? '<button class="btn main" data-open="' + esc(t.code) + '">Voir dans mes teintes</button>' :
     '<button class="btn main" data-nuadd="1">' + (t ? "Ajouter comme variante de " + esc(t.code) : "Ajouter à mes teintes") + '</button>') +
@@ -618,11 +620,11 @@ function renderFiche(){
     h += '<div class="btns"><button class="btn main" data-addv="1">Ajouter la formule</button><button class="btn" data-ask="' + esc(t.code) + '">Demander la formule</button></div>';
   } else {
     var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0);
-    if (PREP == null || !(PREP > 0)) PREP = Math.round(tot * 100) / 100;
-    var f = tot > 0 ? PREP / tot : 1;
+    if (PREP == null || !(PREP > 0)) PREP = nomTot(tot);
+    var f = tot > 0 ? PREP / nomTot(tot) : 1;
     if (v.statut === "a verifier") h += '<div class="notice">Formule à vérifier' + (v.note ? " : " + esc(v.note) : "") + '</div>';
     h += '<div class="prep"><label for="prep">Préparer</label><input id="prep" inputmode="decimal" value="' + fmtG(PREP) + '"><span>g</span>' +
-      (Math.abs(PREP - tot) > 0.5 ? '<button class="btn sm" data-prep0="1" style="margin-left:auto">Formule ' + fmtG(tot) + ' g</button>' : "") + '</div>';
+      (Math.abs(PREP - nomTot(tot)) > 0.01 ? '<button class="btn sm" data-prep0="1" style="margin-left:auto">Formule ' + fmtG(nomTot(tot)) + ' g</button>' : "") + '</div>';
     h += '<div class="comp" id="comp">' + compRows(cs, f) + '</div>';
     h += '<details class="more"><summary>Infos fournisseur</summary>' +
       kv("N° de formule", v.numero) + kv("Nuancier", v.nuancier) + kv("DE", v.de) + kv("Ajoutée par", v.auteur) + kv("Date", v.date ? fmtD(v.date) + v.date.slice(10) : "Archive V15") + kv("Note", v.note) + '</details>';
@@ -694,7 +696,7 @@ function compRows(cs, f){
   };
   var tot = cs.reduce(function(s, c){ return s + c.g; }, 0);
   return col.map(function(c){ return line(c, false); }).join("") + base.map(function(c){ return line(c, true); }).join("") +
-    '<div class="cl tot">Total ' + fmtG(tot * f) + ' g</div>';
+    '<div class="cl tot">Total ' + fmtG(nomTot(tot) * f) + ' g</div>';
 }
 function renderCli(){
   var cs = allClients();
@@ -809,14 +811,14 @@ function openEdit(){
 function printFiche(){
   var t = teinte(CUR), v = varsOf(t.code).filter(function(x){ return x.id === CURV; })[0];
   if (!v) return;
-  var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0), f = tot > 0 ? PREP / tot : 1;
+  var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0), f = tot > 0 ? PREP / nomTot(tot) : 1;
   var col = cs.filter(function(c){ return !isBase(c.colorant); }), base = cs.filter(function(c){ return isBase(c.colorant); });
   var tr = function(c, b){ var co = colorant(c.colorant); return '<tr' + (b ? ' class="base"' : "") + '><td class="c">' + esc(c.colorant) + '</td><td class="n">' + esc(co && co.nom || "") + '</td><td class="lab">Grammes :</td><td class="g">' + fmtG(c.g * f) + '</td></tr>'; };
   var h = '<div class="pf"><div class="ph">' + pot(hexOf(t), t.code, 150) + '<div class="pi">' +
     '<div class="k">Code teinte</div><div class="v big">' + esc(t.code) + '</div>' +
     (v.nuancier ? '<div class="k">Nuancier</div><div class="v">' + esc(v.nuancier) + '</div>' : "") +
     '<div class="k">Base</div><div class="v">' + esc(base.map(function(b){ var co = colorant(b.colorant); return b.colorant + (co && co.nom && co.nom !== b.colorant ? " - " + co.nom : ""); }).join(", ") || "?") + '</div>' +
-    '<div class="k">Quantité préparée</div><div class="v">' + fmtG(PREP) + ' g' + (Math.abs(PREP - tot) > 0.5 ? ' <span style="color:#444;font-weight:normal;font-size:12px">(formule ' + fmtG(tot) + ' g, x ' + fmtG(f) + ')</span>' : "") + '</div>' +
+    '<div class="k">Quantité préparée</div><div class="v">' + fmtG(PREP) + ' g' + (Math.abs(PREP - nomTot(tot)) > 0.01 ? ' <span style="color:#444;font-weight:normal;font-size:12px">(formule ' + fmtG(nomTot(tot)) + ' g, x ' + fmtG(f) + ')</span>' : "") + '</div>' +
     (v.numero ? '<div class="k">Numéro formule</div><div class="v">' + esc(v.numero) + '</div>' : "") +
     (clientsOf(t).length ? '<div class="k">Client</div><div class="v" style="color:#000">' + esc(clientsOf(t).join(", ")) + '</div>' : "") +
     '</div></div><table>' + col.map(function(c){ return tr(c, false); }).join("") + base.map(function(c){ return tr(c, true); }).join("") + '</table>' +
@@ -1053,10 +1055,10 @@ $("#main").addEventListener("input", function(e){
   if (e.target.id === "prep"){
     var n = num(e.target.value); if (!(n > 0)) return;
     PREP = n;
-    if (view === "nuan"){ var nr = nuRows()[CURN]; if (!nr) return; var ncs = nuComps(nr), nt = ncs.reduce(function(s, c){ return s + c.g; }, 0); $("#comp").innerHTML = compRows(ncs, nt > 0 ? PREP / nt : 1); return; }
+    if (view === "nuan"){ var nr = nuRows()[CURN]; if (!nr) return; var ncs = nuComps(nr), nt = ncs.reduce(function(s, c){ return s + c.g; }, 0); $("#comp").innerHTML = compRows(ncs, nt > 0 ? PREP / nomTot(nt) : 1); return; }
     var v = varsOf(CUR).filter(function(x){ return x.id === CURV; })[0]; if (!v) return;
     var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0);
-    $("#comp").innerHTML = compRows(cs, tot > 0 ? PREP / tot : 1); return;
+    $("#comp").innerHTML = compRows(cs, tot > 0 ? PREP / nomTot(tot) : 1); return;
   }
   if (e.target.id === "fcode"){
     var r = refOf(e.target.value), i = $("#frefi");
