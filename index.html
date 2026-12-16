@@ -141,6 +141,17 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
 .com{padding:9px 12px;border-top:1px solid var(--line);font-size:15px}
 .com .who{font-size:12px;color:var(--muted);margin-bottom:2px}
 .com:first-child{border-top:0}
+.phs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+.ph{width:96px;height:128px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--sunk) center/cover no-repeat;color:var(--muted);font-size:11px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden}
+.ph span{background:rgba(0,0,0,.55);color:#fff;width:100%;padding:2px 0;text-align:center}
+.ph.add{align-items:center;font-size:15px;font-weight:bold;color:var(--accent);border-style:dashed;background:none}
+.phv{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
+.phv[hidden]{display:none}
+.phv .pz{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pan-x pan-y pinch-zoom}
+.phv img{max-width:100%;max-height:100%}
+.phv img.z{max-width:none;max-height:none;width:220%}
+.phv .pb2{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:#111;color:#ddd;align-items:center;font-size:13px}
+.phv .pb2 .btn{flex:0 0 auto}
 .notice{padding:10px 12px;margin:10px 0;border-radius:8px;font-size:14px;background:var(--warn-soft);color:var(--warn)}
 .frow{display:flex;gap:6px;margin-bottom:6px;align-items:center}
 .frow input{min-width:0;padding:11px 10px;background:var(--bg);border:1px solid var(--line);border-radius:6px}
@@ -214,6 +225,8 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
   <button type="button" data-v="set">Réglages</button>
 </nav>
 <main id="main"></main>
+<div class="phv" id="phv" hidden><div class="pz" id="phz"></div><div class="pb2"><span id="phi" style="flex:1"></span><button class="btn sm danger" type="button" id="phdel">Supprimer</button><button class="btn sm main" type="button" id="phx">Fermer</button></div></div>
+<input type="file" id="phin" accept="image/*" hidden>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel"></div></div>
 <div class="lock" id="lock" hidden><div class="box">
   <h2>Teintes peinture Publimax</h2>
@@ -233,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t5";
+var APPV = "t6";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref";
@@ -300,7 +313,7 @@ function apiPost(body){
   QUEUE = p.catch(function(){});
   return p;
 }
-function setDB(r){ DB = {teintes:r.teintes, variantes:r.variantes, composants:r.composants, commentaires:r.commentaires, colorants:r.colorants, sheet:r.sheet, commande:!!r.commande, articles:r.articles || [], commandes:r.commandes || [], at:new Date().toISOString()}; lsave(DBK, DB); $("#offbar").hidden = true; }
+function setDB(r){ DB = {photos:r.photos || [], teintes:r.teintes, variantes:r.variantes, composants:r.composants, commentaires:r.commentaires, colorants:r.colorants, sheet:r.sheet, commande:!!r.commande, articles:r.articles || [], commandes:r.commandes || [], at:new Date().toISOString()}; lsave(DBK, DB); $("#offbar").hidden = true; }
 function spin(on){ $("#brefresh").classList.toggle("spin", !!on); }
 function refresh(silent){
   if (!url() || !CFG.k) return Promise.resolve();
@@ -439,12 +452,57 @@ function renderFiche(){
       '<button class="btn" data-edt="1">Teinte, couleur, clients</button><button class="btn" data-ask="' + esc(t.code) + '">Demander la formule</button></div>';
   }
   if (!v) h += '<div class="btns"><button class="btn" data-edt="1">Teinte, couleur, clients</button></div>';
+  var pl = photosOf(t.code);
+  h += '<h2 style="margin-top:18px">Fiches d\'origine</h2><div class="phs">' + pl.map(function(p){
+    return '<button type="button" class="ph" data-ph="' + esc(p.id) + '" data-pf="' + esc(p.fichier) + '" aria-label="Photo ' + esc(p.nom) + '"' + (PHC[p.fichier] ? ' style="background-image:url(' + PHC[p.fichier] + ')"' : "") + '><span>' + esc(fmtD(p.date)) + '</span></button>';
+  }).join("") + '<button type="button" class="ph add" data-phadd="1">+ Photo</button></div>';
   var cm = comsOf(t.code);
   h += '<h2 style="margin-top:18px">Commentaires</h2><div class="comp">' + (cm.length ? cm.map(function(c){
     return '<div class="com"><div class="who">' + esc(c.auteur) + " · " + esc(fmtD(c.date) + (c.date || "").slice(10)) + '</div>' + esc(c.texte) + '</div>';
   }).join("") : '<div class="com" style="color:var(--muted)">Aucun commentaire.</div>') + '</div>';
   h += '<div class="field" style="margin-top:8px"><textarea id="comt" rows="2" placeholder="Ex : un peu trop jaune, ajouter 2 g de 4054"></textarea></div><button class="btn main" data-com="1" style="width:100%">Ajouter le commentaire</button>';
   $("#main").innerHTML = h;
+  loadThumbs();
+}
+/* ---------- photos des fiches (Drive prive, servies par le script) ---------- */
+var PHC = {}, PHL = {};
+function photosOf(code){ var n = norm(code); return (DB.photos || []).filter(function(p){ return norm(p.code) === n; }).sort(function(a, b){ return (a.date || "").localeCompare(b.date || ""); }); }
+function photoData(f){
+  if (PHC[f]) return Promise.resolve(PHC[f]);
+  if (!PHL[f]) PHL[f] = apiGet("photo&f=" + encodeURIComponent(f)).then(function(r){
+    if (!r.ok) throw new Error(r.err === "code" ? "Code refusé" : (r.err || "photo illisible"));
+    return (PHC[f] = "data:" + (r.mime || "image/jpeg") + ";base64," + r.b64);
+  }).catch(function(e){ delete PHL[f]; throw e; });
+  return PHL[f];
+}
+function loadThumbs(){
+  document.querySelectorAll("#main [data-ph]").forEach(function(b){
+    var f = b.dataset.pf; if (PHC[f]) return;
+    b.querySelector("span").textContent = "…";
+    photoData(f).then(function(u){ b.style.backgroundImage = "url(" + u + ")"; var p = (DB.photos || []).filter(function(x){ return x.fichier === f; })[0]; b.querySelector("span").textContent = p ? fmtD(p.date) : ""; },
+      function(e){ b.querySelector("span").textContent = "erreur"; b.title = e.message; });
+  });
+}
+var PHCUR = null;
+function openPhoto(id){
+  var p = (DB.photos || []).filter(function(x){ return x.id === id; })[0]; if (!p) return;
+  PHCUR = p; $("#phz").innerHTML = '<span style="color:#aaa">Chargement…</span>'; $("#phi").textContent = p.nom + (p.auteur ? " · " + p.auteur : "");
+  $("#phv").hidden = false;
+  photoData(p.fichier).then(function(u){ if (PHCUR !== p) return; $("#phz").innerHTML = '<img alt="Fiche ' + esc(p.code) + '" src="' + u + '">'; },
+    function(e){ $("#phz").innerHTML = '<span style="color:#f88">' + esc(e.message) + '</span>'; });
+}
+function shrink(file){
+  return new Promise(function(ok, ko){
+    var img = new Image(), u = URL.createObjectURL(file);
+    img.onload = function(){
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      ok(c.toDataURL("image/jpeg", 0.72));
+    };
+    img.onerror = function(){ URL.revokeObjectURL(u); ko(new Error("image illisible")); };
+    img.src = u;
+  });
 }
 function kv(k, v){ return v ? '<div class="kv"><b>' + esc(k) + '</b><span>' + esc(v) + '</span></div>' : ""; }
 function compRows(cs, f){
@@ -778,6 +836,20 @@ $("#nav").addEventListener("click", function(e){
   view = b.dataset.v; if (view === "add"){ FORM = null; CUR = null; } $("#main").innerHTML = ""; render(); window.scrollTo(0, 0);
 });
 $("#bqr").addEventListener("click", openQr);
+$("#phx").addEventListener("click", function(){ $("#phv").hidden = true; PHCUR = null; });
+$("#phz").addEventListener("click", function(e){ if (e.target.tagName === "IMG") e.target.classList.toggle("z"); });
+$("#phdel").addEventListener("click", function(){
+  var p = PHCUR; if (!p || !confirm("Supprimer cette photo ? (elle part dans la corbeille du Drive)")) return;
+  apiPost({a:"photoSuppr", id:p.id}).then(function(){ $("#phv").hidden = true; toast("Photo supprimée"); if (view === "fiche") renderFiche(); }, function(er){ toast(er.message); });
+});
+$("#phin").addEventListener("change", function(){
+  var fl = this.files && this.files[0], code = CUR; if (!fl || !code) return;
+  toast("Envoi de la photo…");
+  shrink(fl).then(function(d){
+    var u = d.split(",");
+    return apiPost({a:"photo", code:code, mime:"image/jpeg", b64:u[1]}).then(function(){ var np = photosOf(code); if (np.length) PHC[np[np.length - 1].fichier] = d; });
+  }).then(function(){ toast("Photo ajoutée"); if (view === "fiche") renderFiche(); }, function(er){ toast(er.message); });
+});
 $("#brefresh").addEventListener("click", function(){ refresh(false); });
 $("#main").addEventListener("change", function(e){
   if (e.target.dataset && e.target.dataset.qi != null){ var n = parseInt(e.target.value, 10); setPots(e.target.dataset.qi, isFinite(n) ? n : 0); }
@@ -817,6 +889,8 @@ $("#main").addEventListener("click", function(e){
     apiPost({a:"statutVariante", id:CURV, statut:st}).then(function(){ toast(st ? "Marquée à vérifier" : "Formule validée"); renderFiche(); }, function(er){ toast(er.message); });
     return;
   }
+  if ((b = t.closest("[data-ph]"))){ openPhoto(b.dataset.ph); return; }
+  if (t.closest("[data-phadd]")){ $("#phin").value = ""; $("#phin").click(); return; }
   if (t.closest("[data-com]")){
     var tx = $("#comt").value.trim(); if (!tx) return;
     apiPost({a:"commentaire", code:CUR, texte:tx}).then(function(){ toast("Commentaire ajouté"); renderFiche(); }, function(er){ toast(er.message); });
