@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t7";
+var APPV = "t8";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref";
@@ -331,16 +331,41 @@ function refresh(silent){
 }
 
 /* ---------- dessin du pot (haut du pot = teinte approchee) ---------- */
+var POTN = 0;
+function shade(h, k){ var n = parseInt(h.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, bl = n & 255; function f(c){ return Math.max(0, Math.min(255, Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k))); } return "#" + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(bl)).toString(16).slice(1); }
 function pot(hex, code, w){
-  var h = hexOk(hex) ? hex : "#CCCCCC";
-  return '<svg viewBox="0 0 120 150" width="' + (w || 92) + '" role="img" aria-label="Pot teinte ' + esc(code) + '">' +
-    '<path d="M10 28 V128 A50 12 0 0 0 110 128 V28" fill="#FAFAFA" stroke="#555" stroke-width="2"/>' +
-    '<rect x="10" y="44" width="100" height="22" fill="#00829C"/>' +
-    '<text x="60" y="60" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="13" fill="#fff" letter-spacing="1">PUBLIMAX</text>' +
-    '<text x="60" y="98" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="' + (String(code).length > 8 ? 11 : 16) + '" fill="#1B2529">' + esc(String(code).slice(0, 16)) + '</text>' +
-    '<rect x="10" y="112" width="100" height="6" fill="#777471"/>' +
-    '<ellipse cx="60" cy="28" rx="50" ry="12" fill="' + h + '" stroke="#555" stroke-width="2"/>' +
-    '<ellipse cx="60" cy="28" rx="40" ry="8" fill="none" stroke="rgba(255,255,255,.45)" stroke-width="2"/>' +
+  var h = hexOk(hex) ? hex : "#CCCCCC", i = "p" + (++POTN), c = String(code).slice(0, 22);
+  var dk = shade(h, -0.35), lt = shade(h, 0.35);
+  return '<svg viewBox="0 0 130 150" width="' + (w || 92) + '" role="img" aria-label="Pot teinte ' + esc(code) + '">' +
+    '<defs>' +
+    '<linearGradient id="' + i + 'm" x1="0" x2="1"><stop offset="0" stop-color="#8E9599"/><stop offset=".18" stop-color="#E9EDEF"/><stop offset=".42" stop-color="#C3C9CC"/><stop offset=".75" stop-color="#F4F6F7"/><stop offset="1" stop-color="#7D8488"/></linearGradient>' +
+    '<linearGradient id="' + i + 'l" x1="0" x2="1"><stop offset="0" stop-color="#005F73"/><stop offset=".25" stop-color="#00A0BD"/><stop offset=".6" stop-color="#00829C"/><stop offset="1" stop-color="#004E5F"/></linearGradient>' +
+    '<radialGradient id="' + i + 'p" cx=".38" cy=".35" r=".75"><stop offset="0" stop-color="' + lt + '"/><stop offset=".55" stop-color="' + h + '"/><stop offset="1" stop-color="' + dk + '"/></radialGradient>' +
+    '<linearGradient id="' + i + 'd" x1="0" x2="1"><stop offset="0" stop-color="' + dk + '"/><stop offset=".45" stop-color="' + lt + '"/><stop offset="1" stop-color="' + h + '"/></linearGradient>' +
+    '</defs>' +
+    '<ellipse cx="65" cy="140" rx="54" ry="7" fill="rgba(0,0,0,.18)"/>' +
+    /* corps */
+    '<path d="M13 30 V128 A52 12 0 0 0 117 128 V30 Z" fill="url(#' + i + 'm)" stroke="#6B7276" stroke-width="1"/>' +
+    '<path d="M13 118 A52 12 0 0 0 117 118" fill="none" stroke="#9AA1A5" stroke-width="1.2"/>' +
+    '<path d="M13 124 A52 12 0 0 0 117 124" fill="none" stroke="#B5BBBE" stroke-width="1"/>' +
+    /* etiquette */
+    '<path d="M13 52 A52 12 0 0 0 117 52 V106 A52 12 0 0 1 13 106 Z" fill="url(#' + i + 'l)"/>' +
+    '<path d="M13 55 A52 12 0 0 0 117 55 V65 A52 12 0 0 1 13 65 Z" fill="#fff" opacity=".9"/>' +
+    '<text x="65" y="75" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="8" fill="#00829C" letter-spacing="2">PUBLIMAX</text>' +
+    '<rect x="28" y="81" width="74" height="20" rx="3" fill="#fff"/>' +
+    '<rect x="30" y="82" width="12" height="16" rx="2" fill="' + h + '" stroke="rgba(0,0,0,.25)"/>' +
+    '<text x="72" y="95" text-anchor="middle" font-family="Arial" font-weight="bold" font-size="' + (c.length > 9 ? 8 : c.length > 6 ? 10 : 12) + '"' + (c.length > 9 ? ' textLength="56" lengthAdjust="spacingAndGlyphs"' : "") + ' fill="#1B2529">' + esc(c) + '</text>' +
+    /* coulure */
+    '<path d="M96 33 C96 38 97 42 97 47 C97 50 96 51 96 54 A3.4 3.4 0 0 0 102.8 54 C102.8 50 101.5 48 101.5 44 C101.5 39 102 36 102 32 Z" fill="url(#' + i + 'd)"/>' +
+    '<path d="M28 34 C28 38 29 40 29 44 A2.4 2.4 0 0 0 33.8 44 C33.8 40 34.5 37 34.5 33 Z" fill="url(#' + i + 'd)"/>' +
+    /* oreilles d anse */
+    '<rect x="7" y="38" width="8" height="10" rx="2" fill="#A7AEB2" stroke="#6B7276" stroke-width=".8"/><rect x="115" y="38" width="8" height="10" rx="2" fill="#A7AEB2" stroke="#6B7276" stroke-width=".8"/>' +
+    /* bord + peinture */
+    '<ellipse cx="65" cy="30" rx="52" ry="12.5" fill="#D9DEE0" stroke="#6B7276" stroke-width="1"/>' +
+    '<ellipse cx="65" cy="30.5" rx="47.5" ry="10.3" fill="#8E9599"/>' +
+    '<ellipse cx="65" cy="31.5" rx="46" ry="9.4" fill="url(#' + i + 'p)"/>' +
+    '<path d="M30 27 Q48 22 64 23" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2.2" stroke-linecap="round"/>' +
+    '<ellipse cx="92" cy="34" rx="7" ry="1.6" fill="rgba(255,255,255,.25)"/>' +
     '</svg>';
 }
 function sw(hex, label){ return '<span class="sw" style="background:' + (hexOk(hex) ? hex : "var(--sunk)") + '">' + (hexOk(hex) ? "" : "?") + '</span>'; }
