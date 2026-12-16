@@ -224,7 +224,7 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
   <button type="button" data-v="add">+ Formule</button>
   <button type="button" data-v="set">Réglages</button>
 </nav>
-<main id="main"></main>
+<main id="main" tabindex="-1" style="outline:none"></main>
 <div class="phv" id="phv" hidden><div class="pz" id="phz"></div><div class="pb2"><span id="phi" style="flex:1"></span><button class="btn sm danger" type="button" id="phdel">Supprimer</button><button class="btn sm main" type="button" id="phx">Fermer</button></div></div>
 <input type="file" id="phin" accept="image/*" hidden>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel"></div></div>
@@ -232,7 +232,7 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
   <h2>Teintes peinture Publimax</h2>
   <p style="color:var(--muted);font-size:14px">Première ouverture sur cet appareil. Le code n'est demandé qu'une fois.</p>
   <div class="field" id="lurlw"><label for="lurl">Adresse du script Google (finit par /exec)</label><input id="lurl" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec"></div>
-  <div class="field"><label for="lcode">Code d'accès</label><input id="lcode" type="password" autocomplete="off"></div>
+  <div class="field"><label for="lcode">Code d'accès</label><input id="lcode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc"></div>
   <div class="field"><label for="lnom">Ton prénom (signe tes ajouts et commentaires)</label><input id="lnom" autocomplete="off" placeholder="Fabien, peintre…"></div>
   <div class="err" id="lerr" role="alert"></div>
   <button class="btn main" id="lgo" type="button" style="width:100%">Entrer</button>
@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t12";
+var APPV = "t13";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -460,7 +460,9 @@ function sw(hex, label){ return '<span class="sw" style="background:' + (hexOk(h
 
 /* ---------- rendu ---------- */
 function setNav(){ document.querySelectorAll("#nav button").forEach(function(b){ if (b.dataset.v === (view === "fiche" || view === "nuan" ? "list" : view)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }); }
+var LASTV = "";
 function render(){
+  if (view !== LASTV){ if (typeof jn === "function") jn("écran " + LASTV + " -> " + view); LASTV = view; }
   setNav();
   if (!DB){ $("#main").innerHTML = '<p class="empty">Chargement des teintes…</p>'; return; }
   if (view === "list") renderList();
@@ -965,6 +967,7 @@ function renderSet(){
     '<p>Dernière lecture : ' + (DB.at ? new Date(DB.at).toLocaleString("fr-FR") : "?") + '</p></div>';
   h += '<div class="set"><h3>Nuanciers de la machine</h3><p>' + (nuRows().length ? nuRows().length + ' formules RAL, RAL Design et NCS en HQ31 (copie du ' + new Date(NUAN.at).toLocaleDateString("fr-FR") + '). Tape un code dans la recherche, ex. « 7016 ».' :
     'Pas encore chargés.') + '</p><p><b>Diagnostic :</b> ' + esc(nuDiagTxt()) + '</p><button class="btn" id="snuan" style="width:100%">Recharger les nuanciers</button></div>';
+  h += '<div class="set"><h3>Journal (diagnostic)</h3><p>Les 40 dernières actions, pour comprendre un bug. Copie-le et envoie-le.</p><pre id="sjn" style="white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:var(--sunk);padding:8px;border-radius:6px">' + esc(JN.slice().reverse().join("\n")) + '</pre><button class="btn" id="sjnc" style="width:100%">Copier le journal</button></div>';
   h += '<div class="set"><h3>Accès</h3><button class="btn danger" id="sout" style="width:100%">Oublier le code sur cet appareil</button></div>';
   h += '<p style="text-align:center;font-size:12px;color:var(--muted)">Teintes Publimax · version ' + APPV + '</p>';
   $("#main").innerHTML = h;
@@ -1014,10 +1017,18 @@ $("#nav").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   view = b.dataset.v; if (view === "add"){ FORM = null; CUR = null; } $("#main").innerHTML = ""; render(); window.scrollTo(0, 0);
   /* sur PC : le focus restait sur le bouton du menu, Tab puis Espace ouvrait Reglages. On le place dans la page. */
-  b.blur();
+  jn("onglet " + b.dataset.v + (e.detail === 0 ? " par le CLAVIER" : " par clic") + " (" + (e.pointerType || "?") + ")");
+  b.blur(); $("#main").focus({preventScroll:true});
   var f1 = view === "add" ? $("#fcode") : view === "list" ? $("#q") : null;
   if (f1 && window.matchMedia && matchMedia("(pointer:fine)").matches) f1.focus();
 });
+/* ---------- journal de diagnostic (Reglages > Journal) : touches, clics, retours, changements d'onglet ---------- */
+var JN = [];
+function jn(m){ JN.push(new Date().toLocaleTimeString("fr-FR") + " [" + view + "] " + m); if (JN.length > 40) JN.shift(); }
+function jdesc(el){ if (!el || !el.tagName) return "?"; return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.dataset && el.dataset.v ? "[v=" + el.dataset.v + "]" : "") + (el.className && typeof el.className === "string" ? "." + el.className.split(" ")[0] : ""); }
+document.addEventListener("keydown", function(e){ jn("touche « " + (e.key === " " ? "espace" : e.key) + " » sur " + jdesc(e.target)); }, true);
+document.addEventListener("click", function(e){ jn("clic sur " + jdesc(e.target) + (e.detail === 0 ? " (clavier)" : "")); }, true);
+window.addEventListener("popstate", function(e){ jn("retour arrière (état " + JSON.stringify(e.state) + ")"); }, true);
 $("#bqr").addEventListener("click", openQr);
 $("#phx").addEventListener("click", function(){ $("#phv").hidden = true; PHCUR = null; });
 $("#phz").addEventListener("click", function(e){ if (e.target.tagName === "IMG") e.target.classList.toggle("z"); });
@@ -1099,6 +1110,7 @@ $("#main").addEventListener("click", function(e){
   if (t.closest("[data-artnew]")){ openArt(""); return; }
   if ((b = t.closest("[data-art]"))){ openArt(b.dataset.art); return; }
   if (t.id === "sref"){ refresh(false); return; }
+  if (t.id === "sjnc"){ var jt = "Teintes " + APPV + " " + navigator.userAgent + "\n" + JN.join("\n"); (navigator.clipboard ? navigator.clipboard.writeText(jt) : Promise.reject()).then(function(){ toast("Journal copié"); }, function(){ toast("Copie impossible : fais une capture"); }); return; }
   if (t.id === "snuan"){ toast("Chargement des nuanciers…"); loadNuan(true).then(function(){ toast(nuRows().length ? nuRows().length + " formules de nuancier" : nuDiagTxt()); if (view === "list") renderList(); }); return; }
   if (t.id === "sout"){ if (confirm("Oublier le code ? Il faudra le retaper à la prochaine ouverture.")){ CFG.k = ""; lsave(CFGK, CFG); showLock(""); } return; }
   if ((b = t.closest("[data-csave]"))){
@@ -1126,7 +1138,7 @@ $("#updgo").addEventListener("click", function(){
   var go = function(){ location.reload(); };
   if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r){ return r ? r.update() : null; }).then(go, go); else go();
 });
-document.addEventListener("visibilitychange", function(){ if (!document.hidden){ checkUpd(); refresh(true); } });
+document.addEventListener("visibilitychange", function(){ jn("fenêtre " + (document.hidden ? "cachée" : "visible")); if (!document.hidden){ checkUpd(); refresh(true); } });
 var deferredInstall = null;
 window.addEventListener("beforeinstallprompt", function(e){ e.preventDefault(); deferredInstall = e; INST.prompt = true; $("#instbar").hidden = false; if (view === "set") renderSet(); });
 window.addEventListener("appinstalled", function(){ deferredInstall = null; $("#instbar").hidden = true; });
