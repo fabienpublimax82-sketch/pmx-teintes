@@ -2,7 +2,7 @@
   "name": "Teintes Publimax",
   "short_name": "Teintes",
   "description": "Archive des teintes et formules peinture Publimax",
-  "id": "./",
+  "id": "./?app=teintes-nuancier",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
