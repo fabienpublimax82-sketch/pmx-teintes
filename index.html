@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t6";
+var APPV = "t7";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref";
@@ -357,7 +357,39 @@ function render(){
   else if (view === "set") renderSet();
   else if (view === "cmd"){ if (!Object.keys(CMDT_PEND).length) renderCmd(); }
   updBadge();
+  syncNav();
 }
+/* ---------- bouton retour du telephone : un niveau d'historique par ecran ou fenetre ouverte ---------- */
+var HD = 0, HIGN = 0;
+function navDepth(){
+  var d = view === "list" ? 0 : (view === "form" && CUR ? 2 : 1);
+  if (!$("#sheet").hidden) d++;
+  if (!$("#phv").hidden) d++;
+  return d;
+}
+function syncNav(){
+  if (!$("#lock").hidden) return;
+  var d = navDepth();
+  while (HD < d){ HD++; history.pushState({pmx:HD}, ""); }
+  if (HD > d){ HIGN++; history.go(d - HD); HD = d; }
+}
+function navUp(n){
+  var vu = false;
+  for (var g = 0; g < 6 && navDepth() > n; g++){
+    if (!$("#phv").hidden){ $("#phv").hidden = true; PHCUR = null; }
+    else if (!$("#sheet").hidden) $("#sheet").hidden = true;
+    else if (view === "form" && CUR){ view = "fiche"; FORM = null; vu = true; }
+    else { view = "list"; FORM = null; $("#main").innerHTML = ""; vu = true; }
+  }
+  if (vu){ render(); window.scrollTo(0, 0); }
+}
+window.addEventListener("popstate", function(e){
+  if (HIGN){ HIGN--; return; }
+  HD = (e.state && e.state.pmx) || 0;
+  navUp(HD);
+});
+document.addEventListener("click", function(){ setTimeout(syncNav, 0); });
+document.addEventListener("change", function(){ setTimeout(syncNav, 0); });
 function renderList(){
   var m = $("#main");
   if (!$("#q")){
@@ -944,6 +976,7 @@ $("#inst").addEventListener("click", function(){ if (!deferredInstall) return; d
 if ("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 
 (function boot(){
+  try { history.replaceState({pmx:0}, ""); } catch (e) {}
   applyTheme(); checkUpd();
   if (!url() || !CFG.k){ showLock(""); return; }
   render(); refresh(true);
