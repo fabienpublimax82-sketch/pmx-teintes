@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t11";
+var APPV = "t12";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -1013,6 +1013,10 @@ $("#lgo").addEventListener("click", function(){
 $("#nav").addEventListener("click", function(e){
   var b = e.target.closest("button[data-v]"); if (!b) return;
   view = b.dataset.v; if (view === "add"){ FORM = null; CUR = null; } $("#main").innerHTML = ""; render(); window.scrollTo(0, 0);
+  /* sur PC : le focus restait sur le bouton du menu, Tab puis Espace ouvrait Reglages. On le place dans la page. */
+  b.blur();
+  var f1 = view === "add" ? $("#fcode") : view === "list" ? $("#q") : null;
+  if (f1 && window.matchMedia && matchMedia("(pointer:fine)").matches) f1.focus();
 });
 $("#bqr").addEventListener("click", openQr);
 $("#phx").addEventListener("click", function(){ $("#phv").hidden = true; PHCUR = null; });
