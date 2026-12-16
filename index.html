@@ -246,7 +246,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t9";
+var APPV = "t10";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -254,7 +254,7 @@ var FAMILLES = ["jaune clair","jaune","or / jaune","orange","rouge","rose","viol
 var FAMHEX = {"jaune clair":"#F6E58D","jaune":"#F2D33A","or / jaune":"#D4AF37","orange":"#F08A24","rouge":"#D0312D","rose":"#E59AB6","violet":"#7B4FA0","bleu":"#2F6DB5","gris-bleu":"#6F8299","gris-bleu fonce":"#46566B","vert":"#3E9B4F","cyan / turquoise":"#1A9EB4","brun-rouge":"#8E3B2E","brun / tan":"#A0764A","brun":"#7B4F2C","beige":"#D9C4A0","gris-brun":"#8C7F70","gris":"#9AA0A6","gris fonce":"#4B4F54","blanc":"#F7F7F2","noir":"#1E1E1E"};
 
 var CFG = lload(CFGK) || {}, DB = lload(DBK), REF = lload(REFK) || [], NUAN = lload(NUK);
-var view = "list", Q = "", FILT = "all", CLI = "", CUR = null, CURV = null, PREP = null, BUSY = false, CURN = null;
+var view = "list", Q = "", FILT = "all", CLI = "", CUR = null, CURV = null, PREP = null, BUSY = false, CURN = null, TAB = "mes", NUDIAG = null;
 
 function $(s){ return document.querySelector(s); }
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -337,14 +337,24 @@ function nkey(s){ return String(s || "").toUpperCase().replace(/^\s*(PANTONE|P)\
 function nuRows(){ return NUAN && NUAN.rows ? NUAN.rows : []; }
 function loadNuan(force){
   if (!url() || !CFG.k) return Promise.resolve();
-  if (!force && NUAN && NUAN.at && Date.now() - Date.parse(NUAN.at) < 7 * 864e5) return Promise.resolve();
+  /* copie gardee 7 jours, mais seulement si elle contient des lignes (une copie vide est redemandee a chaque ouverture) */
+  if (!force && nuRows().length && NUAN.at && Date.now() - Date.parse(NUAN.at) < 7 * 864e5) return Promise.resolve();
   return apiGet("nuanciers").then(function(r){
-    if (!r.ok) return;
     var rows = r.rows || [];
+    NUDIAG = {at:new Date().toISOString(), ok:!!r.ok, err:r.err || "", v4:!!r.rows, n:rows.length};
+    if (view === "set") renderSet();
+    if (!r.ok) return;
     if (!rows.length && nuRows().length) return;               /* script pas encore a jour : on garde la copie */
     NUAN = {v:r.v || "", at:new Date().toISOString(), rows:rows}; lsave(NUK, NUAN); NUAN.k = null;
     if (view === "list" && Q) renderRes(); else if (view === "set") renderSet();
-  }).catch(function(){});
+  }, function(e){ NUDIAG = {at:new Date().toISOString(), ok:false, err:"pas de connexion (" + e.message + ")", v4:false, n:0}; if (view === "set") renderSet(); });
+}
+function nuDiagTxt(){
+  if (!NUDIAG) return "Pas encore interrogé depuis l'ouverture.";
+  if (!NUDIAG.ok) return "Erreur : " + NUDIAG.err;
+  if (!NUDIAG.v4) return "Le script en ligne est encore l'ANCIENNE version : Déployer > Gérer les déploiements > crayon > Version : Nouvelle version > Déployer.";
+  if (!NUDIAG.n) return "Script v4 OK mais l'onglet Nuanciers est vide : exécute majNuanciers dans Apps Script.";
+  return "Script v4 OK, " + NUDIAG.n + " lignes lues.";
 }
 function nuKeys(){ if (!NUAN.k) NUAN.k = NUAN.rows.map(function(r){ return nkey(r[1]); }); return NUAN.k; }
 function nuFind(code){ var k = nkey(code), ks = nuRows().length ? nuKeys() : []; var o = []; ks.forEach(function(x, i){ if (x === k) o.push(i); }); return o; }
@@ -494,10 +504,16 @@ document.addEventListener("change", function(){ setTimeout(syncNav, 0); });
 function renderList(){
   var m = $("#main");
   if (!$("#q")){
-    m.innerHTML = '<input class="search" id="q" type="search" placeholder="Code, client, commentaire, n° de formule…" autocomplete="off" aria-label="Rechercher une teinte">' +
+    m.innerHTML = '<div class="seg" id="tabs"></div><input class="search" id="q" type="search" placeholder="Code, client, commentaire, n° de formule…" autocomplete="off" aria-label="Rechercher une teinte">' +
       '<div class="chips" id="fch"></div><div id="res"></div>';
     $("#q").value = Q;
   }
+  var nral = ralList().length;
+  $("#tabs").innerHTML = '<button data-tab="mes" aria-pressed="' + (TAB === "mes") + '">Mes teintes (' + DB.teintes.filter(function(t){ return t.statut !== "masquee"; }).length + ')</button>' +
+    '<button data-tab="ral" aria-pressed="' + (TAB === "ral") + '">RAL (' + nral + ')</button>';
+  $("#q").placeholder = TAB === "ral" ? "Numéro ou nom RAL (7016, antracite…)" : "Code, client, commentaire, n° de formule…";
+  if (TAB === "ral"){ $("#fch").innerHTML = ""; $("#fch").hidden = true; return renderRal(); }
+  $("#fch").hidden = false;
   var ch = [["all","Toutes"],["avec","Avec formule"],["sans","Sans formule"],["verif","À vérifier"]];
   $("#fch").innerHTML = (CLI ? '<button class="chip" aria-pressed="true" data-clix="1">Client : ' + esc(CLI) + ' ✕</button>' : "") +
     ch.map(function(c){ return '<button class="chip" data-f="' + c[0] + '" aria-pressed="' + (FILT === c[0]) + '">' + c[1] + '</button>'; }).join("");
@@ -513,7 +529,25 @@ function matchT(t, q){
   if (comsOf(t.code).some(function(c){ return c.texte.toUpperCase().indexOf(u.trim()) >= 0; })) return true;
   return varsOf(t.code).some(function(v){ return (v.numero + " " + v.note + " " + v.nuancier).toUpperCase().indexOf(u.trim()) >= 0; });
 }
+/* onglet RAL : nuancier RAL classique (K7) de la machine, base HQ31 */
+var RALFAM = {"1":"1000 · jaunes et beiges","2":"2000 · oranges","3":"3000 · rouges","4":"4000 · violets","5":"5000 · bleus","6":"6000 · verts","7":"7000 · gris","8":"8000 · bruns","9":"9000 · blancs et noirs"};
+function ralList(){ var o = []; nuRows().forEach(function(r, i){ if (r[0] === "RAL" && r[3] === "HQ31") o.push(i); }); return o; }
+function renderRal(){
+  var l = ralList(), rows = nuRows(), q = Q.trim(), k = nkey(q), u = q.toUpperCase(), h = "", g = "";
+  if (!l.length){
+    $("#res").innerHTML = '<div class="notice">Le nuancier RAL n\'est pas encore chargé. ' + esc(nuDiagTxt()) + '</div><button class="btn main" id="snuan" style="width:100%">Recharger les nuanciers</button>';
+    return;
+  }
+  if (q) l = l.filter(function(i){ return (k && nkey(rows[i][1]).indexOf(k) >= 0) || (u.length >= 3 && rows[i][2].toUpperCase().indexOf(u) >= 0); });
+  l.forEach(function(i){
+    var f = rows[i][1].replace(/^RAL\s*/, "").charAt(0);
+    if (f !== g){ g = f; h += '<div class="grp">' + esc(RALFAM[f] || f) + '</div>'; }
+    h += nuCard(i);
+  });
+  $("#res").innerHTML = h || '<p class="empty">Aucun RAL pour « ' + esc(q) + ' ».</p>';
+}
 function renderRes(){
+  if (TAB === "ral") return renderRal();
   var q = Q.trim(), list = DB.teintes.filter(function(t){
     if (t.statut === "masquee") return false;
     if (CLI && clientsOf(t).map(function(c){ return c.toUpperCase(); }).indexOf(CLI.toUpperCase()) < 0) return false;
@@ -927,7 +961,7 @@ function renderSet(){
     '<div class="btns">' + (DB.sheet ? '<a class="btn" href="' + esc(DB.sheet) + '" target="_blank" rel="noopener">Ouvrir le Sheets</a>' : "") + '<button class="btn" id="sref">Actualiser</button></div>' +
     '<p>Dernière lecture : ' + (DB.at ? new Date(DB.at).toLocaleString("fr-FR") : "?") + '</p></div>';
   h += '<div class="set"><h3>Nuanciers de la machine</h3><p>' + (nuRows().length ? nuRows().length + ' formules RAL, RAL Design et NCS en HQ31 (copie du ' + new Date(NUAN.at).toLocaleDateString("fr-FR") + '). Tape un code dans la recherche, ex. « 7016 ».' :
-    'Pas encore chargés. Il faut le script v4 et lancer majNuanciers dans le Sheets.') + '</p><button class="btn" id="snuan" style="width:100%">Recharger les nuanciers</button></div>';
+    'Pas encore chargés.') + '</p><p><b>Diagnostic :</b> ' + esc(nuDiagTxt()) + '</p><button class="btn" id="snuan" style="width:100%">Recharger les nuanciers</button></div>';
   h += '<div class="set"><h3>Accès</h3><button class="btn danger" id="sout" style="width:100%">Oublier le code sur cet appareil</button></div>';
   h += '<p style="text-align:center;font-size:12px;color:var(--muted)">Teintes Publimax · version ' + APPV + '</p>';
   $("#main").innerHTML = h;
@@ -1015,6 +1049,7 @@ $("#main").addEventListener("input", function(e){
 $("#main").addEventListener("submit", function(e){ e.preventDefault(); if (e.target.id === "ff") saveForm(); });
 $("#main").addEventListener("click", function(e){
   var t = e.target, b;
+  if ((b = t.closest("[data-tab]"))){ TAB = b.dataset.tab; Q = ""; $("#q").value = ""; renderList(); window.scrollTo(0, 0); return; }
   if ((b = t.closest("[data-f]"))){ FILT = b.dataset.f; renderList(); return; }
   if (t.closest("[data-clix]")){ CLI = ""; renderList(); return; }
   if ((b = t.closest("[data-open]"))){ CUR = b.dataset.open; CURV = null; PREP = null; view = "fiche"; render(); window.scrollTo(0, 0); return; }
@@ -1057,7 +1092,7 @@ $("#main").addEventListener("click", function(e){
   if (t.closest("[data-artnew]")){ openArt(""); return; }
   if ((b = t.closest("[data-art]"))){ openArt(b.dataset.art); return; }
   if (t.id === "sref"){ refresh(false); return; }
-  if (t.id === "snuan"){ toast("Chargement des nuanciers…"); loadNuan(true).then(function(){ toast(nuRows().length ? nuRows().length + " formules de nuancier" : "Aucun nuancier : script pas à jour ?"); }); return; }
+  if (t.id === "snuan"){ toast("Chargement des nuanciers…"); loadNuan(true).then(function(){ toast(nuRows().length ? nuRows().length + " formules de nuancier" : nuDiagTxt()); if (view === "list") renderList(); }); return; }
   if (t.id === "sout"){ if (confirm("Oublier le code ? Il faudra le retaper à la prochaine ouverture.")){ CFG.k = ""; lsave(CFGK, CFG); showLock(""); } return; }
   if ((b = t.closest("[data-csave]"))){
     var i = +b.dataset.csave, c = DB.colorants[i];
