@@ -147,6 +147,7 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
 .ph.add{align-items:center;font-size:15px;font-weight:bold;color:var(--accent);border-style:dashed;background:none}
 .phv{position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column}
 .phv[hidden]{display:none}
+.phv .phc{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));right:12px;z-index:2;width:52px;height:52px;border-radius:50%;border:2px solid #fff;background:rgba(0,0,0,.6);color:#fff;font-size:28px;line-height:1;cursor:pointer}
 .phv .pz{flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;touch-action:pan-x pan-y pinch-zoom}
 .phv img{max-width:100%;max-height:100%}
 .phv img.z{max-width:none;max-height:none;width:220%}
@@ -225,7 +226,7 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
   <button type="button" data-v="set">Réglages</button>
 </nav>
 <main id="main" tabindex="-1" style="outline:none"></main>
-<div class="phv" id="phv" hidden><div class="pz" id="phz"></div><div class="pb2"><span id="phi" style="flex:1"></span><button class="btn sm danger" type="button" id="phdel">Supprimer</button><button class="btn sm main" type="button" id="phx">Fermer</button></div></div>
+<div class="phv" id="phv" hidden><button type="button" class="phc" id="phc" aria-label="Fermer la photo">✕</button><div class="pz" id="phz"></div><div class="pb2"><span id="phi" style="flex:1"></span><button class="btn sm danger" type="button" id="phdel">Supprimer</button><button class="btn sm main" type="button" id="phx">Fermer</button></div></div>
 <input type="file" id="phin" accept="image/*" hidden>
 <div class="sheet" id="sheet" hidden><div class="panel" id="panel"></div></div>
 <div class="lock" id="lock" hidden><div class="box">
@@ -246,7 +247,7 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t17";
+var APPV = "t18";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
@@ -1033,7 +1034,15 @@ document.addEventListener("click", function(e){ jn("clic sur " + jdesc(e.target)
 window.addEventListener("popstate", function(e){ jn("retour arrière (état " + JSON.stringify(e.state) + ")"); }, true);
 $("#bqr").addEventListener("click", openQr);
 $("#phx").addEventListener("click", function(){ $("#phv").hidden = true; PHCUR = null; });
-$("#phz").addEventListener("click", function(e){ if (e.target.tagName === "IMG") e.target.classList.toggle("z"); });
+$("#phz").addEventListener("click", function(e){ if (e.target.tagName === "IMG") e.target.classList.toggle("z"); else if (e.target === $("#phz")) phClose(); });
+/* fermer la photo : grosse croix en haut, Echap, clic a cote de la photo (la croix de la fenetre ferme l'appli) */
+function phClose(){ $("#phv").hidden = true; PHCUR = null; setTimeout(syncNav, 0); }
+$("#phc").addEventListener("click", phClose);
+document.addEventListener("keydown", function(e){
+  if (e.key !== "Escape") return;
+  if (!$("#phv").hidden){ phClose(); e.preventDefault(); }
+  else if (!$("#sheet").hidden){ $("#sheet").hidden = true; setTimeout(syncNav, 0); e.preventDefault(); }
+});
 $("#phdel").addEventListener("click", function(){
   var p = PHCUR; if (!p || !confirm("Supprimer cette photo ? (elle part dans la corbeille du Drive)")) return;
   apiPost({a:"photoSuppr", id:p.id}).then(function(){ $("#phv").hidden = true; toast("Photo supprimée"); if (view === "fiche") renderFiche(); }, function(er){ toast(er.message); });
