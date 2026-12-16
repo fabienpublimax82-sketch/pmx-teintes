@@ -224,11 +224,11 @@ details.more .kv b{flex:0 0 110px;color:var(--muted);font-weight:normal}
 
 <script>
 "use strict";
-var APPV = "t3";
+var APPV = "t4";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
 var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref";
-var FAMILLES = ["jaune clair","jaune","or / jaune","orange","rouge","rose","violet","bleu","gris-bleu","gris-bleu fonce","vert","brun-rouge","brun / tan","brun","beige","gris-brun","gris","gris fonce","blanc","noir","a definir"];
-var FAMHEX = {"jaune clair":"#F6E58D","jaune":"#F2D33A","or / jaune":"#D4AF37","orange":"#F08A24","rouge":"#D0312D","rose":"#E59AB6","violet":"#7B4FA0","bleu":"#2F6DB5","gris-bleu":"#6F8299","gris-bleu fonce":"#46566B","vert":"#3E9B4F","brun-rouge":"#8E3B2E","brun / tan":"#A0764A","brun":"#7B4F2C","beige":"#D9C4A0","gris-brun":"#8C7F70","gris":"#9AA0A6","gris fonce":"#4B4F54","blanc":"#F7F7F2","noir":"#1E1E1E"};
+var FAMILLES = ["jaune clair","jaune","or / jaune","orange","rouge","rose","violet","bleu","gris-bleu","gris-bleu fonce","vert","cyan / turquoise","brun-rouge","brun / tan","brun","beige","gris-brun","gris","gris fonce","blanc","noir","a definir"];
+var FAMHEX = {"jaune clair":"#F6E58D","jaune":"#F2D33A","or / jaune":"#D4AF37","orange":"#F08A24","rouge":"#D0312D","rose":"#E59AB6","violet":"#7B4FA0","bleu":"#2F6DB5","gris-bleu":"#6F8299","gris-bleu fonce":"#46566B","vert":"#3E9B4F","cyan / turquoise":"#1A9EB4","brun-rouge":"#8E3B2E","brun / tan":"#A0764A","brun":"#7B4F2C","beige":"#D9C4A0","gris-brun":"#8C7F70","gris":"#9AA0A6","gris fonce":"#4B4F54","blanc":"#F7F7F2","noir":"#1E1E1E"};
 
 var CFG = lload(CFGK) || {}, DB = lload(DBK), REF = lload(REFK) || [];
 var view = "list", Q = "", FILT = "all", CLI = "", CUR = null, CURV = null, PREP = null, BUSY = false;
@@ -264,7 +264,12 @@ function allClients(){
   DB.teintes.forEach(function(t){ clientsOf(t).forEach(function(c){ var k = c.toUpperCase(); if (!m[k]) m[k] = {nom:c, n:0}; m[k].n++; }); });
   return Object.keys(m).sort().map(function(k){ return m[k]; });
 }
-function refOf(code){ var n = norm(code).replace(/^RAL/, "RAL"); for (var i = 0; i < REF.length; i++){ var r = norm(REF[i][0]); if (r === n || r === n.replace(/CP$/, "C") || r === "RAL" + n) return REF[i]; } return null; }
+/* correspondance avec la reference : 2080CP -> 2080C, 287U -> 287C, 021C -> ORANGE 021 C, 389 -> 389C, PROCESS BLUES C -> PROCESS BLUE C */
+function refOf(code){
+  var n = norm(code), c = [n, n.replace(/CP$/, "C"), n.replace(/U$/, "C"), n + "C", "RAL" + n, "ORANGE" + n, n.replace("BLUES", "BLUE")];
+  for (var j = 0; j < c.length; j++) for (var i = 0; i < REF.length; i++) if (norm(REF[i][0]) === c[j]) return REF[i];
+  return null;
+}
 function hexOf(t){ if (t && hexOk(t.hex)) return t.hex; var r = t && refOf(t.code); if (r) return r[1]; return t && FAMHEX[t.famille] || ""; }
 
 /* ---------- serveur (script Google) ---------- */
@@ -333,7 +338,7 @@ function render(){
 function renderList(){
   var m = $("#main");
   if (!$("#q")){
-    m.innerHTML = '<input class="search" id="q" type="search" placeholder="Code, Pantone, RAL, client, n° de formule…" autocomplete="off" aria-label="Rechercher une teinte">' +
+    m.innerHTML = '<input class="search" id="q" type="search" placeholder="Code, client, commentaire, n° de formule…" autocomplete="off" aria-label="Rechercher une teinte">' +
       '<div class="chips" id="fch"></div><div id="res"></div>';
     $("#q").value = Q;
   }
@@ -348,7 +353,9 @@ function matchT(t, q){
   if (norm(t.code).indexOf(n) >= 0) return true;
   if (String(t.clients).toUpperCase().indexOf(u) >= 0) return true;
   if (String(t.famille).toUpperCase().indexOf(u) >= 0) return true;
-  return varsOf(t.code).some(function(v){ return v.numero.indexOf(q.trim()) >= 0 && q.trim().length >= 3; });
+  if (q.trim().length < 3) return false;
+  if (comsOf(t.code).some(function(c){ return c.texte.toUpperCase().indexOf(u.trim()) >= 0; })) return true;
+  return varsOf(t.code).some(function(v){ return (v.numero + " " + v.note + " " + v.nuancier).toUpperCase().indexOf(u.trim()) >= 0; });
 }
 function renderRes(){
   var q = Q.trim(), list = DB.teintes.filter(function(t){
