@@ -246,15 +246,15 @@ var qrcode=function(){var t=function(t,r){var e=t,n=g[r],o=null,i=0,a=null,u=[],
 </script>
 <script>
 "use strict";
-var APPV = "t8";
+var APPV = "t9";
 var SITE_URL = "https://fabienpublimax82-sketch.github.io/pmx-teintes/";
 var API_URL = "https://script.google.com/macros/s/AKfycbzCaFe7D8_5C357-aBPnqRbWhfrAdngELdNF5VJXj8f1ncFTKEBYeizgIHBxAZyqsYRGw/exec";                 /* adresse /exec du script Google, peut aussi etre saisie a l'ecran */
-var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref";
+var CFGK = "pmx_teintes_cfg", DBK = "pmx_teintes_db", REFK = "pmx_teintes_ref", NUK = "pmx_teintes_nuan";
 var FAMILLES = ["jaune clair","jaune","or / jaune","orange","rouge","rose","violet","bleu","gris-bleu","gris-bleu fonce","vert","cyan / turquoise","brun-rouge","brun / tan","brun","beige","gris-brun","gris","gris fonce","blanc","noir","a definir"];
 var FAMHEX = {"jaune clair":"#F6E58D","jaune":"#F2D33A","or / jaune":"#D4AF37","orange":"#F08A24","rouge":"#D0312D","rose":"#E59AB6","violet":"#7B4FA0","bleu":"#2F6DB5","gris-bleu":"#6F8299","gris-bleu fonce":"#46566B","vert":"#3E9B4F","cyan / turquoise":"#1A9EB4","brun-rouge":"#8E3B2E","brun / tan":"#A0764A","brun":"#7B4F2C","beige":"#D9C4A0","gris-brun":"#8C7F70","gris":"#9AA0A6","gris fonce":"#4B4F54","blanc":"#F7F7F2","noir":"#1E1E1E"};
 
-var CFG = lload(CFGK) || {}, DB = lload(DBK), REF = lload(REFK) || [];
-var view = "list", Q = "", FILT = "all", CLI = "", CUR = null, CURV = null, PREP = null, BUSY = false;
+var CFG = lload(CFGK) || {}, DB = lload(DBK), REF = lload(REFK) || [], NUAN = lload(NUK);
+var view = "list", Q = "", FILT = "all", CLI = "", CUR = null, CURV = null, PREP = null, BUSY = false, CURN = null;
 
 function $(s){ return document.querySelector(s); }
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -322,12 +322,87 @@ function refresh(silent){
     spin(false);
     if (!r.ok){ if (r.err === "code"){ CFG.k = ""; lsave(CFGK, CFG); showLock("Le code a changé : entre le nouveau."); } return; }
     setDB(r); render(); if (!silent) toast("Données à jour");
+    loadNuan(!silent);
     if (!REF.length) apiGet("ref").then(function(x){ if (x.ok){ REF = x.reference; lsave(REFK, REF); render(); } }).catch(function(){});
   }).catch(function(){
     spin(false);
     var ob = $("#offbar"); ob.hidden = false;
     ob.textContent = "Hors ligne : lecture seule" + (DB && DB.at ? " (données du " + new Date(DB.at).toLocaleString("fr-FR", {dateStyle:"short", timeStyle:"short"}) + ")" : "");
   });
+}
+
+/* ---------- nuanciers de la machine (RAL, RAL Design, NCS en HQ31), copie de l'onglet Nuanciers ---------- */
+/* ligne : 0 nuancier, 1 code, 2 nom, 3 base, 4 n formule, 5 DE, 6 hex, 7 famille, 8 formule 1 kg "HQ31:780|4083:201.74", 9 colorants absents */
+function nkey(s){ return String(s || "").toUpperCase().replace(/^\s*(PANTONE|P)\s*(?=\d)/, "").replace(/[^A-Z0-9]/g, "").replace(/^(NCS|RALDESIGN|DESIGN|DISIGN|RAL)/, ""); }
+function nuRows(){ return NUAN && NUAN.rows ? NUAN.rows : []; }
+function loadNuan(force){
+  if (!url() || !CFG.k) return Promise.resolve();
+  if (!force && NUAN && NUAN.at && Date.now() - Date.parse(NUAN.at) < 7 * 864e5) return Promise.resolve();
+  return apiGet("nuanciers").then(function(r){
+    if (!r.ok) return;
+    var rows = r.rows || [];
+    if (!rows.length && nuRows().length) return;               /* script pas encore a jour : on garde la copie */
+    NUAN = {v:r.v || "", at:new Date().toISOString(), rows:rows}; lsave(NUK, NUAN); NUAN.k = null;
+    if (view === "list" && Q) renderRes(); else if (view === "set") renderSet();
+  }).catch(function(){});
+}
+function nuKeys(){ if (!NUAN.k) NUAN.k = NUAN.rows.map(function(r){ return nkey(r[1]); }); return NUAN.k; }
+function nuFind(code){ var k = nkey(code), ks = nuRows().length ? nuKeys() : []; var o = []; ks.forEach(function(x, i){ if (x === k) o.push(i); }); return o; }
+function nuSearch(q){
+  var rows = nuRows(); if (!rows.length) return [];
+  var k = nkey(q), u = q.trim().toUpperCase(), ks = nuKeys(), o = [];
+  if (k.length < 2 && u.length < 3) return [];
+  rows.forEach(function(r, i){
+    var e = ks[i] === k ? 0 : (k.length >= 2 && ks[i].indexOf(k) === 0) ? 1 : (k.length >= 3 && ks[i].indexOf(k) >= 0) ? 2 : (u.length >= 4 && r[2].toUpperCase().indexOf(u) >= 0) ? 3 : -1;
+    if (e >= 0) o.push([e + (r[9] ? 0.5 : 0), i]);
+  });
+  o.sort(function(a, b){ return a[0] - b[0] || rows[a[1]][1].localeCompare(rows[b[1]][1], "fr", {numeric:true}); });
+  return o.map(function(x){ return x[1]; });
+}
+function nuComps(r){
+  return String(r[8] || "").split("|").map(function(p, i){ var a = p.split(":"); return {vid:"", ordre:i + 1, colorant:a[0], g:Number(a[1]) || 0}; }).filter(function(c){ return c.colorant && c.g > 0; });
+}
+function nuDeja(r){ var t = teinte(r[1]) || null; if (!t) DB.teintes.forEach(function(x){ if (!t && nkey(x.code) === nkey(r[1])) t = x; }); return t; }
+function nuCard(i){
+  var r = nuRows()[i], t = nuDeja(r);
+  var b = r[9] ? '<span class="badge no">manque ' + esc(r[9]) + '</span>' : '<span class="badge ok">formule machine</span>';
+  if (t) b += '<span class="badge cli">dans tes teintes</span>';
+  return '<button class="card" data-nu="' + i + '">' + sw(r[6]) + '<div class="info"><div class="t">' + esc(r[1]) + (r[3] !== "HQ31" ? ' <small>' + esc(r[3]) + '</small>' : "") + '</div>' +
+    '<div class="s">' + esc([r[2], r[0] === "RAL" ? "" : r[0], r[7]].filter(Boolean).join(" · ")) + '</div>' + b + '</div></button>';
+}
+function renderNuan(){
+  var r = nuRows()[CURN];
+  if (!r){ view = "list"; return render(); }
+  var cs = nuComps(r), tot = cs.reduce(function(s, c){ return s + c.g; }, 0), t = nuDeja(r);
+  if (PREP == null || !(PREP > 0)) PREP = Math.round(tot * 100) / 100;
+  var deja = t && varsOf(t.code).some(function(v){ return v.numero === r[4]; });
+  var h = '<button class="back" data-back="1">‹ Teintes</button>';
+  h += '<div class="fhead">' + pot(r[6], r[1]) + '<div><div class="code">' + esc(r[1]) + '</div><div class="sub">' + esc([r[2], "nuancier " + r[0], r[7]].filter(Boolean).join(" · ")) + '</div>' +
+    '<div><span class="badge">machine · ' + esc(r[3]) + '</span>' + (t ? '<span class="badge cli">dans tes teintes</span>' : "") + '</div></div></div>';
+  if (r[9]) h += '<div class="notice">Impossible avec tes colorants : il manque ' + esc(r[9].split(" ").map(function(c){ var co = colorant(c); return c + (co && co.nom ? " (" + co.nom.replace(/\s*\(pas en machine\)/i, "") + ")" : ""); }).join(", ")) + '. Demande une formule adaptée à Sestriere ou achète le colorant.</div>';
+  h += '<div class="prep"><label for="prep">Préparer</label><input id="prep" inputmode="decimal" value="' + fmtG(PREP) + '"><span>g</span>' +
+    (Math.abs(PREP - tot) > 0.5 ? '<button class="btn sm" data-nuprep0="1" style="margin-left:auto">Formule ' + fmtG(tot) + ' g</button>' : "") + '</div>';
+  h += '<div class="comp" id="comp">' + compRows(cs, tot > 0 ? PREP / tot : 1) + '</div>';
+  h += '<details class="more" open><summary>Infos fournisseur</summary>' + kv("N° de formule", r[4]) + kv("Nuancier", "machine Sestriere · " + r[0]) + kv("DE", r[5]) + kv("Base", r[3]) + '</details>';
+  h += '<div class="btns">' + (deja ? '<button class="btn main" data-open="' + esc(t.code) + '">Voir dans mes teintes</button>' :
+    '<button class="btn main" data-nuadd="1">' + (t ? "Ajouter comme variante de " + esc(t.code) : "Ajouter à mes teintes") + '</button>') +
+    '<button class="btn" data-ask="' + esc(r[1]) + '">Demander la formule</button></div>';
+  $("#main").innerHTML = h;
+}
+function nuAdd(){
+  var r = nuRows()[CURN]; if (!r || BUSY) return;
+  var t = nuDeja(r), cs = nuComps(r);
+  var nouv = cs.map(function(c){ return c.colorant; }).filter(function(c){ return !colorant(c); });
+  var body = {a:"variante", teinte:t ? {code:t.code} : {code:r[1], famille:r[7], hex:r[6]},
+    variante:{numero:r[4], nuancier:"machine Sestriere · " + r[0], de:r[5], statut:r[9] ? "a verifier" : "",
+      note:"Nuancier de la machine (" + r[0] + ", base " + r[3] + ", " + r[1] + (r[2] ? " " + r[2] : "") + ")" + (r[9] ? " - colorants absents de la machine : " + r[9] : ""),
+      composants:cs.map(function(c){ return {colorant:c.colorant, g:c.g}; })}, nouveauxColorants:nouv};
+  BUSY = true;
+  apiPost(body).then(function(){
+    BUSY = false; CUR = t ? t.code : r[1]; CURV = null; PREP = null;
+    var nv = varsOf(CUR).filter(function(v){ return v.numero === r[4]; })[0]; if (nv) CURV = nv.id;
+    view = "fiche"; render(); window.scrollTo(0, 0); toast("Ajoutée à tes teintes");
+  }, function(er){ BUSY = false; toast(er.message); });
 }
 
 /* ---------- dessin du pot (haut du pot = teinte approchee) ---------- */
@@ -371,12 +446,13 @@ function pot(hex, code, w){
 function sw(hex, label){ return '<span class="sw" style="background:' + (hexOk(hex) ? hex : "var(--sunk)") + '">' + (hexOk(hex) ? "" : "?") + '</span>'; }
 
 /* ---------- rendu ---------- */
-function setNav(){ document.querySelectorAll("#nav button").forEach(function(b){ if (b.dataset.v === (view === "fiche" ? "list" : view)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }); }
+function setNav(){ document.querySelectorAll("#nav button").forEach(function(b){ if (b.dataset.v === (view === "fiche" || view === "nuan" ? "list" : view)) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }); }
 function render(){
   setNav();
   if (!DB){ $("#main").innerHTML = '<p class="empty">Chargement des teintes…</p>'; return; }
   if (view === "list") renderList();
   else if (view === "fiche") renderFiche();
+  else if (view === "nuan") renderNuan();
   else if (view === "cli") renderCli();
   else if (view === "add" || view === "form"){ if (!$("#ff")) renderForm(view === "form" ? CUR : null); }
   else if (view === "set") renderSet();
@@ -454,9 +530,14 @@ function renderRes(){
   });
   var h = '<div class="grp">' + list.length + ' teinte' + (list.length > 1 ? "s" : "") + '</div>';
   h += list.map(rowT).join("");
+  var nus = q ? nuSearch(q) : [];
+  if (nus.length){
+    h += '<div class="grp">Nuanciers de la machine (HQ31) · ' + nus.length + (nus.length > 8 ? ", affine la recherche" : "") + '</div>';
+    h += nus.slice(0, 8).map(nuCard).join("");
+  }
   if (q && !teinte(q)){
-    var refs = REF.filter(function(r){ return (norm(r[0]).indexOf(nq) === 0 || norm(r[0]) === "RAL" + nq) && !teinte(r[0]); }).slice(0, 6);
-    if (refs.length || !list.length){
+    var refs = REF.filter(function(r){ return (norm(r[0]).indexOf(nq) === 0 || norm(r[0]) === "RAL" + nq) && !teinte(r[0]) && !nuFind(r[0]).length; }).slice(0, 6);
+    if (refs.length || (!list.length && !nus.length)){
       h += '<div class="grp">Pas dans l\'archive</div>';
       if (!refs.length) refs = [[q.toUpperCase(), "", "", ""]];
       h += refs.map(function(r){
@@ -493,6 +574,8 @@ function renderFiche(){
   }
   if (!v){
     h += '<div class="notice">Pas encore de formule pour cette teinte.</div>';
+    var nf = nuFind(t.code);
+    if (nf.length) h += '<div class="btns">' + nf.map(function(i){ var r = nuRows()[i]; return '<button class="btn main" data-nu="' + i + '">Formule du nuancier ' + esc(r[0]) + (r[3] !== "HQ31" ? " (" + esc(r[3]) + ")" : "") + (r[9] ? " · manque " + esc(r[9]) : "") + '</button>'; }).join("") + '</div>';
     h += '<div class="btns"><button class="btn main" data-addv="1">Ajouter la formule</button><button class="btn" data-ask="' + esc(t.code) + '">Demander la formule</button></div>';
   } else {
     var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0);
@@ -843,6 +926,8 @@ function renderSet(){
   h += '<div class="set"><h3>Le Sheets</h3><p>Toutes les données sont dans le Sheets « Teintes peinture Publimax ». Le site lit et écrit dedans.</p>' +
     '<div class="btns">' + (DB.sheet ? '<a class="btn" href="' + esc(DB.sheet) + '" target="_blank" rel="noopener">Ouvrir le Sheets</a>' : "") + '<button class="btn" id="sref">Actualiser</button></div>' +
     '<p>Dernière lecture : ' + (DB.at ? new Date(DB.at).toLocaleString("fr-FR") : "?") + '</p></div>';
+  h += '<div class="set"><h3>Nuanciers de la machine</h3><p>' + (nuRows().length ? nuRows().length + ' formules RAL, RAL Design et NCS en HQ31 (copie du ' + new Date(NUAN.at).toLocaleDateString("fr-FR") + '). Tape un code dans la recherche, ex. « 7016 ».' :
+    'Pas encore chargés. Il faut le script v4 et lancer majNuanciers dans le Sheets.') + '</p><button class="btn" id="snuan" style="width:100%">Recharger les nuanciers</button></div>';
   h += '<div class="set"><h3>Accès</h3><button class="btn danger" id="sout" style="width:100%">Oublier le code sur cet appareil</button></div>';
   h += '<p style="text-align:center;font-size:12px;color:var(--muted)">Teintes Publimax · version ' + APPV + '</p>';
   $("#main").innerHTML = h;
@@ -915,7 +1000,9 @@ $("#main").addEventListener("input", function(e){
   if (e.target.id === "q"){ Q = e.target.value; renderRes(); return; }
   if (e.target.id === "prep"){
     var n = num(e.target.value); if (!(n > 0)) return;
-    PREP = n; var v = varsOf(CUR).filter(function(x){ return x.id === CURV; })[0]; if (!v) return;
+    PREP = n;
+    if (view === "nuan"){ var nr = nuRows()[CURN]; if (!nr) return; var ncs = nuComps(nr), nt = ncs.reduce(function(s, c){ return s + c.g; }, 0); $("#comp").innerHTML = compRows(ncs, nt > 0 ? PREP / nt : 1); return; }
+    var v = varsOf(CUR).filter(function(x){ return x.id === CURV; })[0]; if (!v) return;
     var cs = compsOf(v.id), tot = cs.reduce(function(s, c){ return s + c.g; }, 0);
     $("#comp").innerHTML = compRows(cs, tot > 0 ? PREP / tot : 1); return;
   }
@@ -933,6 +1020,9 @@ $("#main").addEventListener("click", function(e){
   if ((b = t.closest("[data-open]"))){ CUR = b.dataset.open; CURV = null; PREP = null; view = "fiche"; render(); window.scrollTo(0, 0); return; }
   if ((b = t.closest("[data-cli]"))){ CLI = b.dataset.cli; Q = ""; FILT = "all"; view = "list"; $("#main").innerHTML = ""; render(); window.scrollTo(0, 0); return; }
   if (t.closest("[data-back]")){ view = "list"; $("#main").innerHTML = ""; render(); return; }
+  if ((b = t.closest("[data-nu]"))){ CURN = +b.dataset.nu; PREP = null; view = "nuan"; render(); window.scrollTo(0, 0); return; }
+  if (t.closest("[data-nuprep0]")){ PREP = null; renderNuan(); return; }
+  if (t.closest("[data-nuadd]")){ nuAdd(); return; }
   if (t.closest("[data-back2]")){ view = "fiche"; render(); return; }
   if ((b = t.closest("[data-var]"))){ CURV = b.dataset.var; PREP = null; renderFiche(); return; }
   if (t.closest("[data-prep0]")){ PREP = null; renderFiche(); return; }
@@ -967,6 +1057,7 @@ $("#main").addEventListener("click", function(e){
   if (t.closest("[data-artnew]")){ openArt(""); return; }
   if ((b = t.closest("[data-art]"))){ openArt(b.dataset.art); return; }
   if (t.id === "sref"){ refresh(false); return; }
+  if (t.id === "snuan"){ toast("Chargement des nuanciers…"); loadNuan(true).then(function(){ toast(nuRows().length ? nuRows().length + " formules de nuancier" : "Aucun nuancier : script pas à jour ?"); }); return; }
   if (t.id === "sout"){ if (confirm("Oublier le code ? Il faudra le retaper à la prochaine ouverture.")){ CFG.k = ""; lsave(CFGK, CFG); showLock(""); } return; }
   if ((b = t.closest("[data-csave]"))){
     var i = +b.dataset.csave, c = DB.colorants[i];
